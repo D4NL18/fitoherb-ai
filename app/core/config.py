@@ -61,6 +61,26 @@ class Settings(BaseSettings):
     # Lista separada por vírgula de chaves de serviço aceitas em X-API-Key
     SERVICE_API_KEYS: str = ""
 
+    @field_validator("BACKEND_CORS_ORIGINS")
+    @classmethod
+    def _origens_cors_explicitas(cls, origens: List[str]) -> List[str]:
+        # S-05: com allow_credentials=True, "*" faria o Starlette refletir qualquer origem.
+        for origem in origens:
+            partes = urlsplit(origem)
+            invalida = (
+                "*" in origem
+                or not _url_segura(origem)
+                or partes.path not in ("", "/")
+                or partes.query
+                or partes.fragment
+                or partes.username
+            )
+            if invalida:
+                raise ValueError(
+                    "BACKEND_CORS_ORIGINS aceita só origens explícitas https:// (http:// só para localhost)."
+                )
+        return origens
+
     @field_validator("AUTH_JWKS_URL")
     @classmethod
     def _jwks_url_https(cls, url: str) -> str:
