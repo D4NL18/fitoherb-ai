@@ -6,7 +6,7 @@ import time
 import jwt
 import pytest
 
-from app.core.auth import JwksCache, TokenInvalidoError, UsuarioAutenticado, api_key_valida
+from app.core.auth import JwksCache, JwksIndisponivelError, TokenInvalidoError, UsuarioAutenticado, api_key_valida
 from tests.hub_auth_helpers import (
     CHAVE_PRIVADA,
     CHAVE_PRIVADA_INTRUSA,
@@ -109,6 +109,25 @@ class TestJwksCache:
         cache.chave(KID)
         relogio.agora += 600
         assert cache.chave(KID) is not None
+
+
+    def test_s02_chaves_vencidas_ha_mais_de_24h_falham_fechado(self):
+        relogio = RelogioFalso()
+        estado = {"falhar": False}
+
+        def fetcher():
+            if estado["falhar"]:
+                raise ConnectionError("jwks fora do ar")
+            return {"keys": [_jwk_publico(CHAVE_PRIVADA, KID)]}
+
+        cache = JwksCache(fetcher=fetcher, relogio=relogio)
+        cache.chave(KID)
+        estado["falhar"] = True
+        relogio.agora += 23 * 3600
+        assert cache.chave(KID) is not None
+        relogio.agora += 3600
+        with pytest.raises(JwksIndisponivelError):
+            cache.chave(KID)
 
 
 # --------------------------------------------------------------------------- #

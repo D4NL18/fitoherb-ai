@@ -74,10 +74,12 @@ class JwksCache:
         fetcher: FetcherJwks,
         ttl_segundos: int = 300,
         intervalo_minimo_refetch: float = 30.0,
+        idade_maxima_segundos: int = 24 * 3600,
         relogio: Relogio = time.monotonic,
     ) -> None:
         self._fetcher = fetcher
         self._ttl = ttl_segundos
+        self._idade_maxima = idade_maxima_segundos
         self._intervalo_minimo = intervalo_minimo_refetch
         self._relogio = relogio
         self._chaves: Dict[str, Any] = {}
@@ -95,6 +97,10 @@ class JwksCache:
                 # Rotação de chave: um único refetch, limitado por intervalo (anti-DoS com kids aleatórios).
                 self._forcado_em = self._relogio()
                 self._recarregar()
+            if self._carregado_em is not None and self._relogio() - self._carregado_em >= self._idade_maxima:
+                # S-02: sem atualizar há mais de 24 h, as chaves antigas deixam de valer (fail-closed).
+                self._chaves = {}
+                self._carregado_em = None
             if self._carregado_em is None:
                 raise JwksIndisponivelError()
             return self._chaves.get(kid)

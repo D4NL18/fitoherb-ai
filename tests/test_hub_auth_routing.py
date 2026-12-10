@@ -147,3 +147,16 @@ class TestEntradasHostisHttp:
 
     def test_token_gigante_responde_401(self, auth_ligada, client):
         assert client.get(ROTA_PROTEGIDA, headers=_bearer("A" * 9000)).status_code == 401
+
+
+class TestJwksIndisponivel:
+    def test_s02_sem_jwks_utilizavel_responde_503(self, auth_ligada, client):
+        from app.core.auth import JwksCache, JwtValidator
+
+        def fetcher_fora_do_ar():
+            raise ConnectionError("jwks fora do ar")
+
+        validador = JwtValidator(JwksCache(fetcher=fetcher_fora_do_ar), issuer=ISSUER, audience="fitoherb")
+        app.dependency_overrides[get_jwt_validator] = lambda: validador
+        resposta = client.get(ROTA_PROTEGIDA, headers=_bearer(_token()))
+        assert resposta.status_code == 503
