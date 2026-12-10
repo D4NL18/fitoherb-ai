@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     OSRM_BASE_URL: str = "https://router.project-osrm.org"
     OSRM_TIMEOUT_SECONDS: float = 10.0
     
-    # CORS
+    # CORS (P-505): lista explícita, sem "*", pois allow_credentials=True com cookie de sessão
     BACKEND_CORS_ORIGINS: List[str] = [
         "http://localhost:4200",
         "http://localhost:8080",
@@ -18,7 +18,8 @@ class Settings(BaseSettings):
         "https://fitoherb.firebaseapp.com",
         "https://fitoherb.com.br",
         "https://www.fitoherb.com.br",
-        "*"
+        "https://qa.fitoherb.com.br",
+        "https://vendedor.fitoherb.com.br",
     ]
     
     # Fallback Headquarter: Fitoherb Lauro de Freitas - BA
