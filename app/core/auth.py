@@ -27,6 +27,9 @@ from pydantic import BaseModel, ConfigDict
 logger = logging.getLogger(__name__)
 
 ALGORITMO = "RS256"
+TAMANHO_MAXIMO_TOKEN = 8 * 1024  # S-01: tokens legítimos têm < 2 KB
+# Erros que o PyJWT pode deixar escapar com entrada hostil (S-01, GHSA-8wjv-2p76-3863).
+_ERROS_DE_PARSE = (jwt.PyJWTError, ValueError, TypeError, RecursionError)
 CARGOS = ("ADMIN", "USER", "SELLER")
 Cargo = Literal["ADMIN", "USER", "SELLER"]
 
@@ -136,9 +139,11 @@ class JwtValidator:
     def validar(self, token: str) -> UsuarioAutenticado:
         if not self._issuer:
             raise TokenInvalidoError("issuer não configurado")
+        if not isinstance(token, str) or len(token) > TAMANHO_MAXIMO_TOKEN:
+            raise TokenInvalidoError("token ausente ou grande demais")
         try:
             cabecalho = jwt.get_unverified_header(token)
-        except jwt.PyJWTError as exc:
+        except _ERROS_DE_PARSE as exc:
             raise TokenInvalidoError("token malformado") from exc
 
         if cabecalho.get("alg") != ALGORITMO:
@@ -161,7 +166,7 @@ class JwtValidator:
                 leeway=self._leeway,
                 options={"require": ["exp", "iat", "iss", "aud", "sub"]},
             )
-        except jwt.PyJWTError as exc:
+        except _ERROS_DE_PARSE as exc:
             raise TokenInvalidoError("token inválido") from exc
 
         return _usuario_das_claims(claims)

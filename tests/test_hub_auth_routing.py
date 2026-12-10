@@ -134,3 +134,16 @@ class TestFlagDesligada:
     def test_token_lixo_e_ignorado_com_flag_desligada(self, monkeypatch, client):
         monkeypatch.setattr(settings, "AUTH_ENFORCED", False)
         assert client.get(ROTA_PROTEGIDA, headers=_bearer("lixo")).status_code == 200
+
+
+class TestEntradasHostisHttp:
+    def test_header_muito_aninhado_responde_401_e_nao_500(self, auth_ligada):
+        from tests.hub_auth_helpers import _b64
+
+        cabecalho = _b64(("[" * 100_000 + "]" * 100_000).encode())
+        with TestClient(app, raise_server_exceptions=False) as c:
+            resposta = c.get(ROTA_PROTEGIDA, headers=_bearer(f"{cabecalho}.e30.x"))
+        assert resposta.status_code == 401
+
+    def test_token_gigante_responde_401(self, auth_ligada, client):
+        assert client.get(ROTA_PROTEGIDA, headers=_bearer("A" * 9000)).status_code == 401

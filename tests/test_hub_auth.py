@@ -13,6 +13,7 @@ from tests.hub_auth_helpers import (
     KID,
     FetcherFalso,
     RelogioFalso,
+    _b64,
     _claims,
     _jwk_publico,
     _token,
@@ -120,3 +121,24 @@ class TestApiKey:
     @pytest.mark.parametrize("informada,configuradas", [("x", "a,b"), ("", "a"), ("a", ""), ("a", " , ")])
     def test_rejeita_chave_invalida_ou_lista_vazia(self, informada, configuradas):
         assert not api_key_valida(informada, configuradas)
+
+
+# --------------------------------------------------------------------------- #
+# S-01: entradas hostis nunca escapam como 500
+# --------------------------------------------------------------------------- #
+class TestEntradasHostis:
+    def test_header_muito_aninhado_vira_token_invalido(self):
+        """GHSA-8wjv-2p76-3863: RecursionError no parse do header."""
+        cabecalho = _b64(("[" * 100_000 + "]" * 100_000).encode())
+        with pytest.raises(TokenInvalidoError):
+            _validador().validar(f"{cabecalho}.e30.x")
+
+    def test_token_acima_de_8_kb_e_rejeitado_antes_do_parse(self):
+        token = _token(name="x" * 9000)
+        with pytest.raises(TokenInvalidoError):
+            _validador().validar(token)
+
+    @pytest.mark.parametrize("token", ["a.b.c", "....", "e30", "\x00\x00.\x00.\x00", "eyJhbGciOiJSUzI1NiJ9.!!!.###"])
+    def test_lixo_estrutural_vira_token_invalido(self, token):
+        with pytest.raises(TokenInvalidoError):
+            _validador().validar(token)
