@@ -160,3 +160,40 @@ class TestJwksIndisponivel:
         app.dependency_overrides[get_jwt_validator] = lambda: validador
         resposta = client.get(ROTA_PROTEGIDA, headers=_bearer(_token()))
         assert resposta.status_code == 503
+
+
+class TestCsrfCookie:
+    """S-06 / contrato §5: método não seguro autenticado por cookie exige X-Requested-With."""
+
+    ROTA_POST = "/api/v1/routing/optimize"
+
+    def test_post_com_cookie_sem_x_requested_with_recebe_403(self, auth_ligada, client):
+        client.cookies.set("fh_access", _token(role="ADMIN"))
+        resposta = client.post(self.ROTA_POST, json={})
+        assert resposta.status_code == 403
+
+    def test_post_com_cookie_e_x_requested_with_passa_pela_auth(self, auth_ligada, client):
+        client.cookies.set("fh_access", _token(role="ADMIN"))
+        resposta = client.post(self.ROTA_POST, json={}, headers={"X-Requested-With": "XMLHttpRequest"})
+        assert resposta.status_code not in (401, 403)
+
+    def test_x_requested_with_com_valor_errado_recebe_403(self, auth_ligada, client):
+        client.cookies.set("fh_access", _token(role="ADMIN"))
+        resposta = client.post(self.ROTA_POST, json={}, headers={"X-Requested-With": "fetch"})
+        assert resposta.status_code == 403
+
+    def test_post_com_bearer_e_isento(self, auth_ligada, client):
+        resposta = client.post(self.ROTA_POST, json={}, headers=_bearer(_token(role="ADMIN")))
+        assert resposta.status_code not in (401, 403)
+
+    def test_post_com_x_api_key_e_isento(self, auth_ligada, client):
+        resposta = client.post(self.ROTA_POST, json={}, headers={"X-API-Key": CHAVE_SERVICO})
+        assert resposta.status_code not in (401, 403)
+
+    def test_get_com_cookie_continua_sem_exigir_header(self, auth_ligada, client):
+        client.cookies.set("fh_access", _token(role="ADMIN"))
+        assert client.get(ROTA_PROTEGIDA).status_code == 200
+
+    def test_post_com_cookie_invalido_continua_401(self, auth_ligada, client):
+        client.cookies.set("fh_access", "lixo")
+        assert client.post(self.ROTA_POST, json={}).status_code == 401

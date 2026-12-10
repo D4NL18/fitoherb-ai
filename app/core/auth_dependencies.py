@@ -1,7 +1,8 @@
 """
 Dependências FastAPI da autenticação do Hub Fitoherb (P-503, P-504, ADR-006).
 
-- `obter_usuario_autenticado`: exige token válido (cookie `AUTH_COOKIE_NAME` ou Bearer).
+- `obter_usuario_autenticado`: exige token válido (cookie `AUTH_COOKIE_NAME` ou Bearer);
+  com cookie, métodos não seguros exigem `X-Requested-With: XMLHttpRequest` (S-06).
 - `exigir_acesso_roteirizacao`: protege `/routing/*` (ADMIN, SELLER ou `X-API-Key`)
   somente quando `AUTH_ENFORCED=true`; com a flag desligada, nada muda.
 """
@@ -28,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 CARGOS_ROTEIRIZACAO = frozenset({"ADMIN", "SELLER"})
 CREDENCIAL_SERVICO = "SERVICO"
+METODOS_SEGUROS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 _ERRO_401 = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,
@@ -37,6 +39,10 @@ _ERRO_401 = HTTPException(
 _ERRO_403 = HTTPException(
     status_code=status.HTTP_403_FORBIDDEN,
     detail="Seu cargo não tem acesso a este serviço.",
+)
+_ERRO_403_CSRF = HTTPException(
+    status_code=status.HTTP_403_FORBIDDEN,
+    detail="Requisição recusada: cabeçalho X-Requested-With ausente.",
 )
 _ERRO_503 = HTTPException(
     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -58,29 +64,41 @@ def get_jwt_validator() -> JwtValidator:
         return _validador[1]
 
 
-def _extrair_token(request: Request) -> Optional[str]:
+def _extrair_token(request: Request) -> Tuple[Optional[str], bool]:
+    """Retorna (token, veio_do_cookie). Bearer tem precedência sobre o cookie."""
     autorizacao = request.headers.get("Authorization", "")
     esquema, _, credencial = autorizacao.partition(" ")
     if esquema.lower() == "bearer" and credencial.strip():
-        return credencial.strip()
-    return request.cookies.get(settings.AUTH_COOKIE_NAME) or None
+        return credencial.strip(), False
+    return request.cookies.get(settings.AUTH_COOKIE_NAME) or None, True
+
+
+def _csrf_valido(request: Request) -> bool:
+    """S-06 / contrato §5: método não seguro com sessão por cookie exige X-Requested-With."""
+    if request.method in METODOS_SEGUROS:
+        return True
+    return request.headers.get("X-Requested-With") == "XMLHttpRequest"
 
 
 def obter_usuario_autenticado(
     request: Request,
     validador: JwtValidator = Depends(get_jwt_validator),
 ) -> UsuarioAutenticado:
-    token = _extrair_token(request)
+    token, veio_do_cookie = _extrair_token(request)
     if not token:
         raise _ERRO_401
     try:
-        return validador.validar(token)
+        usuario = validador.validar(token)
     except TokenInvalidoError as exc:
         logger.info("Token rejeitado: %s.", exc)
         raise _ERRO_401 from None
     except JwksIndisponivelError:
         logger.error("JWKS indisponível; não foi possível validar o token.")
         raise _ERRO_503 from None
+    if veio_do_cookie and not _csrf_valido(request):
+        logger.info("Requisição com cookie sem X-Requested-With em %s.", request.url.path)
+        raise _ERRO_403_CSRF
+    return usuario
 
 
 def exigir_acesso_roteirizacao(
