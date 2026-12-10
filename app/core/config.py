@@ -36,6 +36,17 @@ class Settings(BaseSettings):
     # Catalog refresh TTL (auto-cura passiva Scale-to-Zero)
     CATALOG_REFRESH_TTL_SECONDS: int = 3600
 
+    # Autenticação do Hub Fitoherb (P-500 a P-504, ADR-006)
+    # Desligada por padrão: só vale após o backend/frontend enviarem credenciais.
+    AUTH_ENFORCED: bool = False
+    AUTH_JWKS_URL: str = ""
+    AUTH_ISSUER: str = ""
+    AUTH_AUDIENCE: str = "fitoherb"
+    AUTH_COOKIE_NAME: str = "fh_access"
+    AUTH_JWKS_CACHE_SECONDS: int = 300
+    # Lista separada por vírgula de chaves de serviço aceitas em X-API-Key
+    SERVICE_API_KEYS: str = ""
+
     model_config = SettingsConfigDict(env_file=".env", case_sensitive=True, extra="allow")
 
 settings = Settings()
