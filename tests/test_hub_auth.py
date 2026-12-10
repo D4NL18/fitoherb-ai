@@ -171,3 +171,68 @@ class TestEntradasHostis:
     def test_lixo_estrutural_vira_token_invalido(self, token):
         with pytest.raises(TokenInvalidoError):
             _validador().validar(token)
+
+
+# --------------------------------------------------------------------------- #
+# S-04: configuração da autenticação validada na inicialização
+# --------------------------------------------------------------------------- #
+class TestConfiguracaoAuth:
+    @pytest.fixture(autouse=True)
+    def _limpa_env(self, monkeypatch):
+        for nome in ("AUTH_ENFORCED", "AUTH_JWKS_URL", "AUTH_ISSUER"):
+            monkeypatch.delenv(nome, raising=False)
+
+    @staticmethod
+    def _settings(**valores):
+        from app.core.config import Settings
+
+        return Settings(_env_file=None, **valores)
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://api.fitoherb.com.br/.well-known/jwks.json",
+            "http://localhost:8080/.well-known/jwks.json",
+            "http://127.0.0.1:8080/.well-known/jwks.json",
+            "",
+        ],
+    )
+    def test_jwks_url_aceita_https_e_localhost(self, url):
+        assert self._settings(AUTH_JWKS_URL=url).AUTH_JWKS_URL == url
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://api.fitoherb.com.br/.well-known/jwks.json",
+            "http://localhost.evil.com/jwks.json",
+            "ftp://api.fitoherb.com.br/jwks.json",
+            "https:///sem-host",
+            "api.fitoherb.com.br/jwks.json",
+        ],
+    )
+    def test_jwks_url_rejeita_http_remoto_e_esquemas_estranhos(self, url):
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError):
+            self._settings(AUTH_JWKS_URL=url)
+
+    @pytest.mark.parametrize(
+        "valores",
+        [
+            {"AUTH_JWKS_URL": "", "AUTH_ISSUER": "https://api.fitoherb.com.br"},
+            {"AUTH_JWKS_URL": "https://api.fitoherb.com.br/.well-known/jwks.json", "AUTH_ISSUER": ""},
+        ],
+    )
+    def test_flag_ligada_sem_url_ou_issuer_falha_na_inicializacao(self, valores):
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError):
+            self._settings(AUTH_ENFORCED=True, **valores)
+
+    def test_flag_ligada_com_configuracao_completa(self):
+        cfg = self._settings(
+            AUTH_ENFORCED=True,
+            AUTH_JWKS_URL="https://api.fitoherb.com.br/.well-known/jwks.json",
+            AUTH_ISSUER="https://api.fitoherb.com.br",
+        )
+        assert cfg.AUTH_ENFORCED is True

@@ -1,5 +1,18 @@
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List
+from urllib.parse import urlsplit
+
+HOSTS_LOCAIS = frozenset({"localhost", "127.0.0.1"})
+
+
+def _url_segura(url: str) -> bool:
+    """https:// com host, ou http:// apenas para localhost/127.0.0.1 (desenvolvimento)."""
+    partes = urlsplit(url)
+    if not partes.hostname:
+        return False
+    return partes.scheme == "https" or (partes.scheme == "http" and partes.hostname in HOSTS_LOCAIS)
+
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Fitoherb AI Routing Service"
@@ -47,6 +60,21 @@ class Settings(BaseSettings):
     AUTH_JWKS_CACHE_SECONDS: int = 300
     # Lista separada por vírgula de chaves de serviço aceitas em X-API-Key
     SERVICE_API_KEYS: str = ""
+
+    @field_validator("AUTH_JWKS_URL")
+    @classmethod
+    def _jwks_url_https(cls, url: str) -> str:
+        # S-04: JWKS por http remoto permitiria MITM com injeção de chave (forja de ADMIN).
+        if url and not _url_segura(url):
+            raise ValueError("AUTH_JWKS_URL deve usar https:// (http:// só para localhost).")
+        return url
+
+    @model_validator(mode="after")
+    def _auth_ligada_exige_configuracao(self) -> "Settings":
+        # S-04: com a proteção ligada, configuração incompleta impede a inicialização.
+        if self.AUTH_ENFORCED and not (self.AUTH_JWKS_URL and self.AUTH_ISSUER):
+            raise ValueError("AUTH_ENFORCED=true exige AUTH_JWKS_URL e AUTH_ISSUER.")
+        return self
 
     model_config = SettingsConfigDict(env_file=".env", case_sensitive=True, extra="allow")
 
