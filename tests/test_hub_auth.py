@@ -129,6 +129,16 @@ class TestJwksCache:
         with pytest.raises(JwksIndisponivelError):
             cache.chave(KID)
 
+    def test_s03_jwk_malformado_nao_descarta_o_set(self):
+        jwks = {"keys": [
+            {"kty": "RSA", "kid": "quebrada", "n": "!!", "e": "AQAB"},
+            {"kty": "RSA", "kid": "incompleta"},
+            _jwk_publico(CHAVE_PRIVADA, KID),
+        ]}
+        cache = JwksCache(fetcher=FetcherFalso(jwks), relogio=RelogioFalso())
+        assert cache.chave(KID) is not None
+        assert cache.chave("quebrada") is None
+
 
 # --------------------------------------------------------------------------- #
 # P-502: credencial de serviço (X-API-Key)

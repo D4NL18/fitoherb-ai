@@ -129,7 +129,12 @@ def _extrair_chaves_rs256(jwks: Dict[str, Any]) -> Dict[str, Any]:
             continue
         if jwk.get("alg", ALGORITMO) != ALGORITMO or jwk.get("use", "sig") != "sig":
             continue
-        chaves[jwk["kid"]] = RSAAlgorithm.from_jwk(jwk)
+        try:
+            chaves[jwk["kid"]] = RSAAlgorithm.from_jwk(jwk)
+        except Exception as exc:  # S-03: um JWK ruim não derruba o set inteiro
+            logger.warning(
+                "JWK ignorado (kid=%.64s): %s.", str(jwk["kid"]), type(exc).__name__
+            )
     return chaves
 
 
