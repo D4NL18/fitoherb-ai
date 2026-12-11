@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     # CORS (P-505): lista explícita, sem "*", pois allow_credentials=True com cookie de sessão
     BACKEND_CORS_ORIGINS: List[str] = [
         "http://localhost:4200",
+        "http://localhost:4203",
         "http://localhost:8080",
         "https://fitoherb.web.app",
         "https://fitoherb.firebaseapp.com",
