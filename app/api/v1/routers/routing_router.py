@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from typing import List, Dict, Any, Optional
 from app.domains.routing.schemas.routing_dto import (
     OptimizeRouteRequest,
@@ -14,10 +14,13 @@ from app.domains.routing.services.pdf_service import pdf_service
 from app.domains.routing.services.city_insights_service import city_insights_service
 from app.domains.routing.services.poi_discovery_service import poi_discovery_service
 from app.domains.routing.traffic_model import TrafficPredictor
+from app.core.auth_dependencies import exigir_acesso_roteirizacao
 
 router = APIRouter(
     prefix="/routing",
     tags=["Roteirização Comercial com Algoritmo Genético"],
+    # P-503/P-504: ADMIN, SELLER ou X-API-Key, só quando AUTH_ENFORCED=true
+    dependencies=[Depends(exigir_acesso_roteirizacao)],
 )
 
 
